@@ -1,0 +1,62 @@
+# Ambiente de DESENVOLVIMENTO: API com hot reload + emulador do Firestore.
+# Nada aqui acessa a nuvem: o projeto "demo-*" só existe no emulador.
+name: grocery-shopping
+
+services:
+  api:
+    build:
+      context: .
+      target: development
+    ports:
+      - "3333:3333"
+    environment:
+      NODE_ENV: development
+      PORT: 3333
+      LOG_LEVEL: debug
+      PERSISTENCE_DRIVER: firestore
+      AUTH_PROVIDER: dev
+      FIREBASE_PROJECT_ID: demo-grocery
+      FIRESTORE_EMULATOR_HOST: firestore:8080
+      CORS_ORIGINS: http://localhost:5173
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      firestore:
+        condition: service_healthy
+
+  firestore:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: >
+      gcloud emulators firestore start
+      --host-port=0.0.0.0:8080
+      --project=demo-grocery
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Simula a imagem de produção localmente (sem hot reload):
+  #   docker compose --profile prod up --build api-prod
+  # Aponta para o emulador apenas para teste local; em produção real use ADC.
+  api-prod:
+    profiles: ["prod"]
+    build:
+      context: .
+      target: production
+    ports:
+      - "3334:3333"
+    environment:
+      NODE_ENV: production
+      PERSISTENCE_DRIVER: firestore
+      AUTH_PROVIDER: firebase
+      FIREBASE_PROJECT_ID: demo-grocery
+      FIRESTORE_EMULATOR_HOST: firestore:8080
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      firestore:
+        condition: service_healthy

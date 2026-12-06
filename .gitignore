@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.env
+*.log
+firebase-debug.log
+firestore-debug.log
+# Nunca versione chaves de service account
+*service-account*.json
