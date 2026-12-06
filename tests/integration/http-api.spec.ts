@@ -36,6 +36,16 @@ describe('HTTP API', () => {
     expect(response.headers['content-type']).toContain('application/problem+json');
   });
 
+  it('rejects a malformed authorization header instead of using part of it', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/carts',
+      headers: { authorization: 'Bearer alice extra-part' },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().detail).toBe('Malformed authorization header');
+  });
+
   it('runs the full shopping flow', async () => {
     const created = await app.inject({
       method: 'POST',
