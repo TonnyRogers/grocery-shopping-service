@@ -47,15 +47,25 @@ Requer Node.js 22 ou superior (recomendado: 24, veja `.nvmrc`) e Java 11 ou supe
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env   # o `npm run dev` carrega o .env automaticamente (se existir)
 
 # opção A: sem banco (persistência em memória)
 PERSISTENCE_DRIVER=memory AUTH_PROVIDER=dev npm run dev
 
 # opção B: com emulador do Firestore
 npx firebase emulators:start --only firestore --project demo-grocery   # terminal 1
-FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_PROJECT_ID=demo-grocery AUTH_PROVIDER=dev npm run dev  # terminal 2
+FIRESTORE_EMULATOR_HOST=localhost:8081 FIREBASE_PROJECT_ID=demo-grocery AUTH_PROVIDER=dev CORS_ORIGINS=http://localhost:8080 npm run dev  # terminal 2
 ```
+
+> Portas locais: API **3333**, emulador do Firestore **8081**, frontend (vite) **8080**.
+
+### Com o frontend (`../grocery-shopping-web`)
+
+1. Suba a API (Docker ou `npm run dev`) com `AUTH_PROVIDER=dev` e `CORS_ORIGINS=http://localhost:8080`.
+2. No frontend, crie `.env.local` com `VITE_API_URL=http://localhost:3333` e `VITE_AUTH_MODE=dev`, e rode `npm run dev`.
+3. Abra http://localhost:8080. O usuário fictício `usuario-dev` já entra logado.
+
+Para testar o **login real** (Google), use o mesmo projeto Firebase nos dois lados: no backend, `AUTH_PROVIDER=firebase` e `FIREBASE_PROJECT_ID=<projeto>`; no frontend, `VITE_AUTH_MODE=firebase` e as variáveis `VITE_FIREBASE_*`. O Firestore pode continuar no emulador.
 
 ### Experimentando a API
 
@@ -80,7 +90,7 @@ A lista completa de rotas está em [docs/architecture.md#6-api-v1](docs/architec
 
 | Script | O que faz |
 |---|---|
-| `npm run dev` | API com hot reload (tsx watch) |
+| `npm run dev` | API com hot reload (tsx watch); carrega `.env` se existir. Variáveis já definidas no ambiente têm prioridade. |
 | `npm run build` / `npm start` | Compila para `dist/` e executa |
 | `npm test` | Testes unitários e de integração HTTP |
 | `npm run test:firestore` | Testes dos adapters Firestore (sobe e derruba o emulador) |
@@ -96,7 +106,7 @@ A lista completa de rotas está em [docs/architecture.md#6-api-v1](docs/architec
 | `PERSISTENCE_DRIVER` | `firestore` | `firestore` \| `memory` (proibido em produção) |
 | `AUTH_PROVIDER` | `firebase` | `firebase` \| `dev` (proibido em produção) |
 | `FIREBASE_PROJECT_ID` | — | Obrigatório com Firestore ou Firebase Auth |
-| `FIRESTORE_EMULATOR_HOST` | — | Ex.: `localhost:8080`. Se definida, usa o emulador. |
+| `FIRESTORE_EMULATOR_HOST` | — | Ex.: `localhost:8081`. Se definida, usa o emulador. |
 | `CORS_ORIGINS` | *(vazio = bloqueia)* | Allowlist separada por vírgula |
 | `RATE_LIMIT_MAX` | `100` | Requisições por minuto por IP |
 | `TRUST_PROXY` | `false` | `true` atrás de load balancer (IP real no rate limit) |

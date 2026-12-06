@@ -17,7 +17,8 @@ services:
       AUTH_PROVIDER: dev
       FIREBASE_PROJECT_ID: demo-grocery
       FIRESTORE_EMULATOR_HOST: firestore:8080
-      CORS_ORIGINS: http://localhost:5173
+      # Origem do grocery-shopping-web (vite dev server)
+      CORS_ORIGINS: http://localhost:8080
     volumes:
       - ./src:/app/src:ro
     depends_on:
@@ -30,8 +31,9 @@ services:
       gcloud emulators firestore start
       --host-port=0.0.0.0:8080
       --project=demo-grocery
+    # Host 8081: a 8080 é usada pelo vite dev server do frontend.
     ports:
-      - "8080:8080"
+      - "8081:8080"
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8080"]
       interval: 5s
