@@ -5,10 +5,11 @@ import type { UseCase } from '../ports/use-case.js';
 import { loadCartOrFail } from './load-cart.js';
 
 export interface CompleteCartInput {
-  ownerId: string;
+  userId: string;
   cartId: string;
 }
 
+/** Qualquer membro pode finalizar: o casal faz a compra junto. */
 export class CompleteCartUseCase implements UseCase<CompleteCartInput, CartOutput> {
   constructor(
     private readonly carts: ShoppingCartRepository,
@@ -16,9 +17,9 @@ export class CompleteCartUseCase implements UseCase<CompleteCartInput, CartOutpu
   ) {}
 
   async execute(input: CompleteCartInput): Promise<CartOutput> {
-    const cart = await loadCartOrFail(this.carts, input.ownerId, input.cartId);
+    const cart = await loadCartOrFail(this.carts, input.userId, input.cartId);
     cart.complete(this.clock.now());
     await this.carts.save(cart);
-    return toCartOutput(cart);
+    return toCartOutput(cart, input.userId);
   }
 }

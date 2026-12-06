@@ -2,6 +2,7 @@ import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { ConcurrencyConflictError } from '../../../application/errors.js';
 import {
   BusinessRuleViolationError,
+  ForbiddenError,
   InvalidValueError,
   NotFoundError,
 } from '../../../domain/shared/errors.js';
@@ -32,6 +33,8 @@ function toProblem(error: Error): Problem {
   }
   if (error instanceof InvalidValueError) return problem(400, 'Invalid value', error.code);
   if (error instanceof UnauthorizedError) return problem(401, 'Unauthorized', error.code);
+  // 403 só para quem JÁ enxerga o recurso (membro sem o papel necessário).
+  if (error instanceof ForbiddenError) return problem(403, 'Forbidden', error.code);
   if (error instanceof NotFoundError) return problem(404, 'Not found', error.code);
   if (error instanceof ConcurrencyConflictError) return problem(409, 'Conflict', error.code);
   if (error instanceof BusinessRuleViolationError) {

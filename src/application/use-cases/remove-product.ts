@@ -5,7 +5,7 @@ import type { UseCase } from '../ports/use-case.js';
 import { loadCartOrFail } from './load-cart.js';
 
 export interface RemoveProductInput {
-  ownerId: string;
+  userId: string;
   cartId: string;
   productId: string;
 }
@@ -17,9 +17,9 @@ export class RemoveProductUseCase implements UseCase<RemoveProductInput, CartOut
   ) {}
 
   async execute(input: RemoveProductInput): Promise<CartOutput> {
-    const cart = await loadCartOrFail(this.carts, input.ownerId, input.cartId);
+    const cart = await loadCartOrFail(this.carts, input.userId, input.cartId);
     cart.removeProduct(input.productId, this.clock.now());
     await this.carts.save(cart);
-    return toCartOutput(cart);
+    return toCartOutput(cart, input.userId);
   }
 }

@@ -1,4 +1,4 @@
-import type { CartStatus, ShoppingCart } from '../../domain/cart/shopping-cart.js';
+import type { CartRole, CartStatus, ShoppingCart } from '../../domain/cart/shopping-cart.js';
 import { toCalendarDate } from '../../domain/shared/guards.js';
 
 /**
@@ -15,12 +15,22 @@ export interface ProductOutput {
   completed: boolean;
 }
 
+export interface CartMemberOutput {
+  id: string;
+  role: CartRole;
+}
+
 export interface CartOutput {
   id: string;
   name: string;
   date: string;
   status: CartStatus;
   completed: boolean;
+  /** true quando há um parceiro além do dono: o frontend destaca esses carrinhos. */
+  shared: boolean;
+  /** Papel de QUEM CONSULTA: define o que a tela oferece (compartilhar, sair...). */
+  role: CartRole;
+  members: CartMemberOutput[];
   total: number;
   itemCount: number;
   products: ProductOutput[];
@@ -29,13 +39,21 @@ export interface CartOutput {
   completedAt: string | null;
 }
 
-export function toCartOutput(cart: ShoppingCart): CartOutput {
+/**
+ * @param viewerId quem fez a requisição. O mesmo carrinho tem `role`
+ * diferente para o dono e para o parceiro.
+ */
+export function toCartOutput(cart: ShoppingCart, viewerId: string): CartOutput {
   return {
     id: cart.id,
     name: cart.name,
     date: toCalendarDate(cart.shoppingDate),
     status: cart.status,
     completed: cart.status === 'completed',
+    shared: cart.isShared,
+    role: cart.roleOf(viewerId),
+    // O hash do convite NUNCA sai daqui: não faz parte do DTO.
+    members: cart.memberIds.map((id) => ({ id, role: cart.roleOf(id) })),
     total: cart.total.toDecimal(),
     itemCount: cart.itemCount,
     products: cart.products.map((product) => ({

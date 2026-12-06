@@ -3,15 +3,20 @@ import type { UseCase } from '../ports/use-case.js';
 import { loadCartOrFail } from './load-cart.js';
 
 export interface DeleteCartInput {
-  ownerId: string;
+  userId: string;
   cartId: string;
 }
 
+/**
+ * Exclui o carrinho para TODOS os membros, por isso só o dono pode.
+ * O parceiro que não quer mais ver o carrinho usa RemoveCartMember (sair).
+ */
 export class DeleteCartUseCase implements UseCase<DeleteCartInput, void> {
   constructor(private readonly carts: ShoppingCartRepository) {}
 
   async execute(input: DeleteCartInput): Promise<void> {
-    await loadCartOrFail(this.carts, input.ownerId, input.cartId);
-    await this.carts.delete(input.ownerId, input.cartId);
+    const cart = await loadCartOrFail(this.carts, input.userId, input.cartId);
+    cart.ensureCanBeDeletedBy(input.userId);
+    await this.carts.delete(input.userId, input.cartId);
   }
 }

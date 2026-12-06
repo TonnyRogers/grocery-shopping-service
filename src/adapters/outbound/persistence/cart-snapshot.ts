@@ -15,9 +15,16 @@ export interface ProductSnapshot {
   completed: boolean;
 }
 
+export interface CartInviteSnapshot {
+  codeHash: string;
+  expiresAt: Date;
+}
+
 export interface CartSnapshot {
   id: string;
   ownerId: string;
+  memberIds: string[];
+  invite: CartInviteSnapshot | null;
   name: string;
   shoppingDate: Date;
   status: CartStatus;
@@ -35,6 +42,8 @@ export function toSnapshot(cart: ShoppingCart, version: number): CartSnapshot {
   return {
     id: cart.id,
     ownerId: cart.ownerId,
+    memberIds: [...cart.memberIds],
+    invite: cart.invite ? { ...cart.invite } : null,
     name: cart.name,
     shoppingDate: cart.shoppingDate,
     status: cart.status,
@@ -58,6 +67,8 @@ export function fromSnapshot(snapshot: CartSnapshot): ShoppingCart {
   return ShoppingCart.restore({
     id: snapshot.id,
     ownerId: snapshot.ownerId,
+    memberIds: snapshot.memberIds,
+    invite: snapshot.invite,
     name: snapshot.name,
     shoppingDate: snapshot.shoppingDate,
     status: snapshot.status,

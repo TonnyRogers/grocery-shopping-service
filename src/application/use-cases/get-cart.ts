@@ -4,7 +4,7 @@ import type { UseCase } from '../ports/use-case.js';
 import { loadCartOrFail } from './load-cart.js';
 
 export interface GetCartInput {
-  ownerId: string;
+  userId: string;
   cartId: string;
 }
 
@@ -12,6 +12,7 @@ export class GetCartUseCase implements UseCase<GetCartInput, CartOutput> {
   constructor(private readonly carts: ShoppingCartRepository) {}
 
   async execute(input: GetCartInput): Promise<CartOutput> {
-    return toCartOutput(await loadCartOrFail(this.carts, input.ownerId, input.cartId));
+    const cart = await loadCartOrFail(this.carts, input.userId, input.cartId);
+    return toCartOutput(cart, input.userId);
   }
 }

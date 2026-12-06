@@ -37,7 +37,7 @@ describe('GetSpendingInsightsUseCase', () => {
     await seedCompletedCart(repo, 'too-old', 'user-1', 50, '2026-08-31T23:00:00Z');
 
     const useCase = new GetSpendingInsightsUseCase(repo, fixedClock('2026-12-06T12:00:00Z'));
-    const result = await useCase.execute({ ownerId: 'user-1', months: 3 });
+    const result = await useCase.execute({ userId: 'user-1', months: 3 });
 
     expect(result.monthly).toEqual([
       { month: '2026-10', total: 0, cartCount: 0 },
@@ -54,12 +54,12 @@ describe('GetSpendingInsightsUseCase', () => {
       new InMemoryShoppingCartRepository(),
       fixedClock('2026-12-06T12:00:00Z'),
     );
-    const result = await useCase.execute({ ownerId: 'user-1', months: 2 });
+    const result = await useCase.execute({ userId: 'user-1', months: 2 });
     expect(result.changeFromPreviousMonth).toBeNull();
   });
 
   it('rejects an invalid period', async () => {
     const useCase = new GetSpendingInsightsUseCase(new InMemoryShoppingCartRepository(), fixedClock('2026-12-06T12:00:00Z'));
-    await expect(useCase.execute({ ownerId: 'u', months: 1 })).rejects.toThrow(InvalidValueError);
+    await expect(useCase.execute({ userId: 'u', months: 1 })).rejects.toThrow(InvalidValueError);
   });
 });

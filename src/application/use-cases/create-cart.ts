@@ -7,7 +7,8 @@ import type { ShoppingCartRepository } from '../ports/shopping-cart-repository.j
 import type { UseCase } from '../ports/use-case.js';
 
 export interface CreateCartInput {
-  ownerId: string;
+  /** Usuário autenticado; vira o DONO do carrinho. */
+  userId: string;
   name: string;
   /** YYYY-MM-DD */
   date: string;
@@ -23,12 +24,12 @@ export class CreateCartUseCase implements UseCase<CreateCartInput, CartOutput> {
   async execute(input: CreateCartInput): Promise<CartOutput> {
     const cart = ShoppingCart.create({
       id: this.ids.next(),
-      ownerId: input.ownerId,
+      ownerId: input.userId,
       name: input.name,
       shoppingDate: parseCalendarDate(input.date),
       now: this.clock.now(),
     });
     await this.carts.save(cart);
-    return toCartOutput(cart);
+    return toCartOutput(cart, input.userId);
   }
 }

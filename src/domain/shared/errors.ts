@@ -22,6 +22,15 @@ export class BusinessRuleViolationError extends DomainError {
   readonly code = 'BUSINESS_RULE_VIOLATION';
 }
 
+/**
+ * Quem pediu ENXERGA o recurso, mas o seu papel não permite a ação
+ * (ex.: o membro convidado tenta excluir o carrinho do dono).
+ * Quem nem enxerga o recurso recebe NotFoundError, para não revelar que ele existe.
+ */
+export class ForbiddenError extends DomainError {
+  readonly code = 'FORBIDDEN';
+}
+
 /** O recurso procurado não existe (ou não pertence a quem pediu). */
 export class NotFoundError extends DomainError {
   readonly code = 'NOT_FOUND';

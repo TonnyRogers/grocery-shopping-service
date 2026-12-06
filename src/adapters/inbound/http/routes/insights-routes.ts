@@ -16,7 +16,7 @@ export function insightsRoutes(useCases: InsightsUseCases): FastifyPluginAsync {
   return async (app) => {
     app.get('/insights/spending', async (request) => {
       const { months } = parse(insightsQuery, request.query);
-      return useCases.getSpendingInsights.execute({ ownerId: currentUser(request).id, months });
+      return useCases.getSpendingInsights.execute({ userId: currentUser(request).id, months });
     });
   };
 }

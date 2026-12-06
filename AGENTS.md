@@ -54,6 +54,7 @@ Checagem rápida de violação: `grep -rE "from '(fastify|firebase-admin|zod)" s
 - **Erros → HTTP** só em `adapters/inbound/http/error-handler.ts` (RFC 9457 Problem Details):
   - 400: `RequestValidationError` e `InvalidValueError`;
   - 401: `UnauthorizedError`;
+  - 403: `ForbiddenError` (só para quem JÁ é membro e não tem o papel; quem não é membro recebe 404);
   - 404: `NotFoundError`;
   - 409: `ConcurrencyConflictError`;
   - 422: `BusinessRuleViolationError`.
@@ -71,14 +72,16 @@ Checagem rápida de violação: `grep -rE "from '(fastify|firebase-admin|zod)" s
 - Carrinho `completed` é somente leitura. Carrinho vazio não pode ser finalizado.
 - No máximo `ShoppingCart.MAX_PRODUCTS` (200) produtos, porque o agregado é **um** documento Firestore (limite de 1 MiB).
 - `total` e `itemCount` são derivados: nunca aceite esses valores do cliente.
+- **Compartilhamento:** no máximo `ShoppingCart.MAX_MEMBERS` (2) membros; o dono está sempre em `memberIds` e não sai. Qualquer membro edita e finaliza; só o dono convida, remove o parceiro e exclui. Essas regras de papel ficam no agregado (`createInvite`/`acceptInvite`/`removeMember`/`ensureCanBeDeletedBy`), nunca na rota.
+- O código do convite nunca é persistido em claro (só `InviteCodes.hash`) e nunca entra em URL, log ou DTO de carrinho.
 
 ## Persistência e concorrência
 
-- Documento: `users/{ownerId}/carts/{cartId}`, com produtos embutidos e `totalCents`/`itemCount` desnormalizados. O mapeamento fica em `persistence/cart-snapshot.ts` (domínio ↔ primitivos) e `persistence/firestore/cart-document.ts` (primitivos ↔ Firestore).
+- Documento: `carts/{cartId}` (coleção raiz), com `memberIds` (acesso via `array-contains`), produtos embutidos e `totalCents`/`itemCount` desnormalizados. O caminho antigo `users/{ownerId}/carts` só existe para o script `scripts/migrate-carts-to-root.ts`. O mapeamento fica em `persistence/cart-snapshot.ts` (domínio ↔ primitivos) e `persistence/firestore/cart-document.ts` (primitivos ↔ Firestore).
 - **Lock otimista:** `save()` exige que a `version` armazenada seja igual a `cart.version` e grava `version + 1`. Consequências:
   - **cada caso de uso faz `load → mutar → save` uma única vez**; salvar o mesmo objeto duas vezes gera conflito;
   - carrinho novo tem `version = 0`.
-- Toda porta de persistência recebe `ownerId`: é ela que garante o isolamento entre usuários. Recurso de outro usuário responde **404**, nunca 403.
+- Toda porta de persistência recebe o `userId` de quem pede e só devolve carrinhos de que ele é **membro**: é ela que garante o isolamento entre usuários. Recurso de quem não é membro responde **404**, nunca 403. Única exceção: `findByInviteCodeHash` (o código é a credencial).
 - **Consulta nova no Firestore** com igualdade + range/orderBy em campos diferentes exige índice composto: adicione em `firestore.indexes.json`. O emulador **não** acusa índice faltando; a produção falha.
 - Ao mudar o formato do documento, atualize os dois mappers, o adapter in-memory e `tests/integration/firestore/`. Pense em documentos antigos já gravados (campo novo precisa de default na leitura).
 
@@ -92,8 +95,8 @@ Checagem rápida de violação: `grep -rE "from '(fastify|firebase-admin|zod)" s
 
 **Novo endpoint**
 1. Crie o schema zod em `schemas.ts` (use `z.strictObject` para bodies).
-2. Adicione a rota em `routes/*-routes.ts`, como um controller magro: `parse` → `execute({ ownerId: currentUser(request).id, ... })` → resposta.
-3. Adicione o caso de uso à interface `CartUseCases`/`InsightsUseCases`.
+2. Adicione a rota em `routes/*-routes.ts`, como um controller magro: `parse` → `execute({ userId: currentUser(request).id, ... })` → resposta.
+3. Adicione o caso de uso à interface `CartUseCases`/`SharingUseCases`/`InsightsUseCases`.
 4. Escreva o teste em `tests/integration/http-api.spec.ts` via `app.inject`.
 5. Atualize a tabela da API em `docs/architecture.md` (seção 6).
 
@@ -106,7 +109,7 @@ Checagem rápida de violação: `grep -rE "from '(fastify|firebase-admin|zod)" s
 ## Segurança (obrigatório)
 
 - `/v1/*` é autenticado por padrão (hook em `server.ts`). Rota pública nova só com justificativa explícita.
-- O `ownerId` vem **somente** do token (`currentUser(request)`), nunca do body, query ou params.
+- O `userId` vem **somente** do token (`currentUser(request)`), nunca do body, query ou params. (`memberId` em `DELETE .../members/:memberId` é o ALVO da ação; quem age continua vindo do token.)
 - `AUTH_PROVIDER=dev` e `PERSISTENCE_DRIVER=memory` são bloqueados em `NODE_ENV=production` por `config.ts`. Não remova essas travas.
 - Nunca versione nem copie para a imagem chaves de service account. Use ADC. Nunca logue tokens: o `redact` do logger cobre `authorization` e `cookie`; mantenha assim.
 - Respostas 500 não expõem mensagem interna nem stack.

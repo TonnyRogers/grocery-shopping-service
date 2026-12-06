@@ -40,6 +40,16 @@ export const updateProductBody = z
   })
   .refine(atLeastOneField, 'At least one field must be provided');
 
+export const memberParams = cartParams.extend({ memberId: z.string().min(1).max(128) });
+
+/**
+ * O código vai no CORPO, não na URL: URLs aparecem em logs de acesso
+ * (inclusive no do próprio Fastify), o corpo não.
+ */
+export const acceptInviteBody = z.strictObject({
+  code: z.string().min(1).max(128),
+});
+
 export const insightsQuery = z.object({
   months: z.coerce
     .number()

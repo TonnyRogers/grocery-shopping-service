@@ -1,4 +1,4 @@
-import { BusinessRuleViolationError, NotFoundError } from '../shared/errors.js';
+import { BusinessRuleViolationError, ForbiddenError, NotFoundError } from '../shared/errors.js';
 import { requireText } from '../shared/guards.js';
 import { Money } from '../shared/money.js';
 import type { Product, ProductChanges } from './product.js';
@@ -6,9 +6,24 @@ import type { Product, ProductChanges } from './product.js';
 export const CART_STATUSES = ['active', 'completed'] as const;
 export type CartStatus = (typeof CART_STATUSES)[number];
 
+export type CartRole = 'owner' | 'member';
+
+/**
+ * Convite pendente para entrar no carrinho. Guardamos só o HASH do código:
+ * quem lê o banco (backup, log, console) não consegue usar o convite.
+ */
+export interface CartInvite {
+  codeHash: string;
+  expiresAt: Date;
+}
+
 export interface ShoppingCartProps {
   id: string;
+  /** Quem criou o carrinho. Só o dono convida, remove o parceiro e exclui. */
   ownerId: string;
+  /** Todos que acessam o carrinho, incluindo o dono (sempre o primeiro). */
+  memberIds: string[];
+  invite: CartInvite | null;
   name: string;
   /** Dia planejado para a compra (data civil, meia-noite UTC). */
   shoppingDate: Date;
@@ -37,10 +52,17 @@ const NAME_MAX_LENGTH = 80;
  *  - carrinho vazio não pode ser finalizado;
  *  - no máximo MAX_PRODUCTS produtos (o agregado é salvo como um único
  *    documento no Firestore, limitado a 1 MiB).
- *  - total e itemCount são DERIVADOS, nunca informados pelo cliente.
+ *  - total e itemCount são DERIVADOS, nunca informados pelo cliente;
+ *  - no máximo MAX_MEMBERS pessoas (dono + parceiro) compartilham o carrinho;
+ *  - só o dono convida, remove o parceiro e exclui o carrinho. Qualquer membro
+ *    vê, edita, marca itens e finaliza (o objetivo é o casal comprar junto).
  */
 export class ShoppingCart {
   static readonly MAX_PRODUCTS = 200;
+  /** O caso de uso é o casal: dono + 1 parceiro. */
+  static readonly MAX_MEMBERS = 2;
+  /** Convite curto: o link circula por mensageiros, então expira rápido. */
+  static readonly INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 
   private constructor(private readonly props: ShoppingCartProps) {}
 
@@ -54,6 +76,8 @@ export class ShoppingCart {
     return new ShoppingCart({
       id: input.id,
       ownerId: input.ownerId,
+      memberIds: [input.ownerId],
+      invite: null,
       name: requireText(input.name, 'Cart name', NAME_MAX_LENGTH),
       shoppingDate: input.shoppingDate,
       status: 'active',
@@ -66,7 +90,12 @@ export class ShoppingCart {
   }
 
   static restore(props: ShoppingCartProps): ShoppingCart {
-    return new ShoppingCart({ ...props, products: [...props.products] });
+    return new ShoppingCart({
+      ...props,
+      memberIds: [...props.memberIds],
+      invite: props.invite ? { ...props.invite } : null,
+      products: [...props.products],
+    });
   }
 
   get id(): string {
@@ -75,6 +104,27 @@ export class ShoppingCart {
 
   get ownerId(): string {
     return this.props.ownerId;
+  }
+
+  get memberIds(): readonly string[] {
+    return this.props.memberIds;
+  }
+
+  get invite(): CartInvite | null {
+    return this.props.invite;
+  }
+
+  /** Compartilhado = há alguém além do dono. */
+  get isShared(): boolean {
+    return this.props.memberIds.length > 1;
+  }
+
+  isMember(userId: string): boolean {
+    return this.props.memberIds.includes(userId);
+  }
+
+  roleOf(userId: string): CartRole {
+    return userId === this.props.ownerId ? 'owner' : 'member';
   }
 
   get name(): string {
@@ -162,6 +212,82 @@ export class ShoppingCart {
     this.props.status = 'completed';
     this.props.completedAt = now;
     this.touch(now);
+  }
+
+  /**
+   * Gera (ou substitui) o convite. O código em si é criado fora do domínio
+   * (porta de criptografia); aqui só entra o hash. Um convite novo invalida
+   * o anterior, o que também serve para "revogar" um link vazado.
+   */
+  createInvite(actorId: string, codeHash: string, now: Date): CartInvite {
+    this.ensureActive();
+    this.ensureOwner(actorId, 'Only the cart owner can share it');
+    this.ensureHasRoomForMember();
+    const invite = {
+      codeHash,
+      expiresAt: new Date(now.getTime() + ShoppingCart.INVITE_TTL_MS),
+    };
+    this.props.invite = invite;
+    this.touch(now);
+    return { ...invite };
+  }
+
+  /**
+   * Entra no carrinho com o código do convite. Convite inválido ou expirado
+   * vira NotFound: não confirmamos a quem chuta códigos que algo existe.
+   * O convite é de USO ÚNICO.
+   */
+  acceptInvite(userId: string, codeHash: string, now: Date): void {
+    const invite = this.props.invite;
+    if (!invite || invite.codeHash !== codeHash || invite.expiresAt.getTime() <= now.getTime()) {
+      throw new NotFoundError('Invite not found or expired');
+    }
+    this.ensureActive();
+    if (this.isMember(userId)) {
+      throw new BusinessRuleViolationError('You are already a member of this cart');
+    }
+    this.ensureHasRoomForMember();
+    this.props.memberIds.push(userId);
+    this.props.invite = null;
+    this.touch(now);
+  }
+
+  /**
+   * O dono remove o parceiro, ou o parceiro sai por conta própria.
+   * Funciona também em carrinho finalizado: a lista de membros não é conteúdo
+   * da compra, e o parceiro precisa poder tirar um carrinho antigo da sua lista.
+   */
+  removeMember(actorId: string, memberId: string, now: Date): void {
+    if (memberId === this.props.ownerId) {
+      throw new BusinessRuleViolationError('The owner cannot leave the cart; delete it instead');
+    }
+    if (actorId !== this.props.ownerId && actorId !== memberId) {
+      throw new ForbiddenError('Only the owner can remove other members');
+    }
+    if (!this.isMember(memberId)) {
+      throw new NotFoundError(`Member ${memberId} not found in cart ${this.props.id}`);
+    }
+    this.props.memberIds = this.props.memberIds.filter((id) => id !== memberId);
+    this.touch(now);
+  }
+
+  /** Excluir apaga o carrinho para os dois: só o dono decide. */
+  ensureCanBeDeletedBy(actorId: string): void {
+    this.ensureOwner(actorId, 'Only the cart owner can delete it; leave the cart instead');
+  }
+
+  private ensureOwner(actorId: string, message: string): void {
+    if (actorId !== this.props.ownerId) {
+      throw new ForbiddenError(message);
+    }
+  }
+
+  private ensureHasRoomForMember(): void {
+    if (this.props.memberIds.length >= ShoppingCart.MAX_MEMBERS) {
+      throw new BusinessRuleViolationError(
+        `A cart can be shared by at most ${ShoppingCart.MAX_MEMBERS} people`,
+      );
+    }
   }
 
   private findProduct(productId: string): Product {
