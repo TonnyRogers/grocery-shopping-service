@@ -119,6 +119,7 @@ A lista completa de rotas está em [docs/architecture.md#6-api-v1](docs/architec
 | `PERSISTENCE_DRIVER` | `firestore` | `firestore` \| `memory` (proibido em produção) |
 | `AUTH_PROVIDER` | `firebase` | `firebase` \| `dev` (proibido em produção) |
 | `FIREBASE_PROJECT_ID` | — | Obrigatório com Firestore ou Firebase Auth |
+| `FIREBASE_SERVICE_ACCOUNT_BASE64` | — | **Segredo.** JSON da service account em base64. Só para hosts fora do Google Cloud (ex.: Railway); sem ela, usa ADC. O `project_id` precisa ser igual a `FIREBASE_PROJECT_ID`. |
 | `FIRESTORE_EMULATOR_HOST` | — | Ex.: `localhost:8081`. Se definida, usa o emulador. |
 | `CORS_ORIGINS` | *(vazio = bloqueia)* | Allowlist separada por vírgula |
 | `RATE_LIMIT_MAX` | `100` | Requisições por minuto por IP |
@@ -128,7 +129,16 @@ A lista completa de rotas está em [docs/architecture.md#6-api-v1](docs/architec
 
 1. Construa a imagem com `docker build --target production -t grocery-shopping-service .`.
 2. Faça o deploy, por exemplo no Cloud Run, na mesma região do Firestore, com `TRUST_PROXY=true`.
-3. Use uma service account dedicada com `roles/datastore.user` (menor privilégio) e credenciais via ADC. **Nunca** use uma chave JSON dentro da imagem.
+3. Use uma service account dedicada com `roles/datastore.user` (menor privilégio). A verificação do token do Firebase Auth não precisa de papel extra.
+   - **No Google Cloud** (Cloud Run/GKE): anexe a service account ao serviço. As credenciais vêm por ADC, sem chave. É a opção preferida.
+   - **Fora do Google Cloud** (ex.: Railway): crie uma chave JSON para essa service account e grave-a como variável **secreta**, já em base64. Depois apague o arquivo local.
+     ```bash
+     base64 -w0 chave.json   # cole a saída em FIREBASE_SERVICE_ACCOUNT_BASE64 no painel do host
+     shred -u chave.json
+     ```
+     Rotacione a chave periodicamente e revogue as antigas em *IAM → Service accounts → Keys*.
+   - **Nunca** coloque a chave na imagem, no repositório ou em logs.
+   - Sem credencial válida, o serviço **não sobe**: ele registra um log `fatal` explicando o que configurar e encerra antes de aceitar tráfego.
 4. Implante as regras e os índices com `npx firebase deploy --only firestore:rules,firestore:indexes --project <seu-projeto>`. Espere os índices ficarem prontos (console do Firebase) antes de subir a API: sem eles, listagem e insights falham.
 5. **Se já há carrinhos gravados no caminho antigo** (`users/{ownerId}/carts`), migre-os para a coleção `carts`. A exclusão dos originais é destrutiva: faça backup (`gcloud firestore export`), registre em chamado e tenha aprovação antes da etapa 3.
    ```bash

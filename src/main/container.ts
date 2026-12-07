@@ -27,17 +27,20 @@ import { RemoveProductUseCase } from '../application/use-cases/remove-product.js
 import { UpdateCartUseCase } from '../application/use-cases/update-cart.js';
 import { UpdateProductUseCase } from '../application/use-cases/update-product.js';
 import type { AppConfig } from './config.js';
-import { createFirebaseApp, createFirestore } from './firebase.js';
+import { checkFirestoreAccess, createFirebaseApp, createFirestore } from './firebase.js';
 
 interface Persistence {
   carts: ShoppingCartRepository;
   spending: SpendingQuery;
   readinessProbe: ReadinessProbe;
+  checkAccess: () => Promise<void>;
   dispose: () => Promise<void>;
 }
 
 export interface Container {
   http: HttpServerDependencies;
+  /** Falha se uma dependência externa (Firestore) estiver inacessível. Rodar no boot. */
+  checkDependencies: () => Promise<void>;
   dispose: () => Promise<void>;
 }
 
@@ -51,7 +54,9 @@ export function createContainer(config: AppConfig): Container {
   const needsFirebase =
     config.persistenceDriver === 'firestore' || config.authProvider === 'firebase';
   const firebaseApp =
-    needsFirebase && config.firebaseProjectId ? createFirebaseApp(config.firebaseProjectId) : null;
+    needsFirebase && config.firebaseProjectId
+      ? createFirebaseApp(config.firebaseProjectId, config.firebaseServiceAccount)
+      : null;
 
   const persistence = createPersistence(config, firebaseApp);
   const tokenVerifier = createTokenVerifier(config, firebaseApp);
@@ -87,6 +92,7 @@ export function createContainer(config: AppConfig): Container {
         getSpendingInsights: new GetSpendingInsightsUseCase(spending, clock),
       },
     },
+    checkDependencies: persistence.checkAccess,
     dispose: persistence.dispose,
   };
 }
@@ -98,6 +104,7 @@ function createPersistence(config: AppConfig, firebaseApp: App | null): Persiste
       carts: repository,
       spending: repository,
       readinessProbe: async () => true,
+      checkAccess: async () => {},
       dispose: async () => {},
     };
   }
@@ -108,9 +115,10 @@ function createPersistence(config: AppConfig, firebaseApp: App | null): Persiste
     carts: new FirestoreShoppingCartRepository(db),
     spending: new FirestoreSpendingQuery(db),
     readinessProbe: async () => {
-      await db.collection('_health').limit(1).get();
+      await checkFirestoreAccess(db, 3_000);
       return true;
     },
+    checkAccess: () => checkFirestoreAccess(db),
     dispose: () => db.terminate(),
   };
 }
