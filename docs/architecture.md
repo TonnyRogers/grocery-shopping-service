@@ -235,7 +235,7 @@ Padrões usados: Aggregate, Entity, Value Object, Repository, Data Mapper (`cart
 - **Stateless:** não há estado em memória entre requisições, então é possível escalar horizontalmente.
 - **Health checks:** `/health/live` (liveness) e `/health/ready` (readiness, que consulta o Firestore).
 - **Graceful shutdown:** ao receber `SIGTERM`, o serviço para de aceitar conexões, conclui as requisições em andamento e fecha o Firestore. Há um timeout de 10 s.
-- **Logs estruturados:** JSON (pino) com `x-request-id` para correlação; em desenvolvimento, saída legível (pino-pretty).
+- **Logs estruturados:** JSON (pino) com `x-request-id` para correlação; em desenvolvimento, saída legível (pino-pretty). O nível sai como texto (`"level":"error"`), não como o número padrão do pino: agregadores como o Railway só reconhecem o texto e, sem ele, classificam um 500 como `info` (`adapters/inbound/http/logger.ts`).
 - **Configuração:** validada no boot (zod, fail fast), seguindo o 12-factor (tudo por variável de ambiente).
 - **Destino de deploy sugerido:** Cloud Run, na mesma região do Firestore. Escala para zero, tem TLS gerenciado e ADC nativo.
 

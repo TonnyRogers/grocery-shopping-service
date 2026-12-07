@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { authenticate } from './auth/authenticate.js';
 import type { TokenVerifier } from './auth/token-verifier.js';
 import { errorHandler } from './error-handler.js';
+import { buildLoggerOptions } from './logger.js';
 import { cartRoutes, type CartUseCases } from './routes/cart-routes.js';
 import { healthRoutes, type ReadinessProbe } from './routes/health-routes.js';
 import { insightsRoutes, type InsightsUseCases } from './routes/insights-routes.js';
@@ -34,12 +35,7 @@ export async function buildHttpServer(deps: HttpServerDependencies): Promise<Fas
   const { options } = deps;
 
   const app = Fastify({
-    logger: {
-      level: options.logLevel,
-      // Tokens nunca devem aparecer em logs.
-      redact: ['req.headers.authorization', 'req.headers.cookie'],
-      ...(options.prettyLogs ? { transport: { target: 'pino-pretty' } } : {}),
-    },
+    logger: buildLoggerOptions(options),
     trustProxy: options.trustProxy,
     bodyLimit: 64 * 1024,
     requestIdHeader: 'x-request-id',
