@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:firestore": "firebase emulators:exec --only firestore --project demo-grocery \"vitest run tests/integration/firestore\""
+    "test:firestore": "firebase emulators:exec --only firestore --project demo-grocery \"vitest run tests/integration/firestore\"",
+    "migrate:carts": "tsx scripts/migrate-carts-to-root.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

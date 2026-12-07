@@ -12,13 +12,14 @@ src/
 │   ├── cart/                #   ShoppingCart (aggregate root), Product (entity)
 │   └── shared/              #   Money, Quantity (value objects), erros, guards
 ├── application/             # Casos de uso + portas (interfaces)
-│   ├── ports/               #   UseCase (entrada) · Repository, SpendingQuery, Clock, IdGenerator (saída)
+│   ├── ports/               #   UseCase (entrada) · Repository, SpendingQuery, Clock, IdGenerator, InviteCodes (saída)
 │   ├── use-cases/           #   Um caso de uso por classe
 │   └── dtos/                #   Contrato de saída (nunca expõe entidades)
 ├── adapters/
 │   ├── inbound/http/        # Fastify: rotas, auth, validação (zod), Problem Details
-│   └── outbound/            # Firestore, in-memory, relógio, UUID
+│   └── outbound/            # Firestore, in-memory, relógio, UUID, códigos de convite
 └── main/                    # Composition root: config, DI, bootstrap
+scripts/                     # Tarefas operacionais pontuais (migração de dados)
 tests/
 ├── unit/                    # Domínio e casos de uso (rápidos, sem I/O)
 └── integration/             # API HTTP (in-memory) e adapters Firestore (emulador)
@@ -84,6 +85,17 @@ curl -X POST localhost:3333/v1/carts/<cartId>/complete -H "authorization: $TOKEN
 curl localhost:3333/v1/insights/spending?months=6 -H "authorization: $TOKEN"
 ```
 
+Compartilhando um carrinho com um segundo usuário fictício:
+
+```bash
+# o dono gera o convite (o código só aparece nesta resposta)
+curl -X POST localhost:3333/v1/carts/<cartId>/invites -H "authorization: $TOKEN"
+
+# o parceiro aceita e passa a ver/editar o carrinho
+curl -X POST localhost:3333/v1/cart-invites/accept -H "authorization: Bearer usuario-ficticio-2" \
+  -H 'content-type: application/json' -d '{"code":"<code>"}'
+```
+
 A lista completa de rotas está em [docs/architecture.md#6-api-v1](docs/architecture.md#6-api-v1).
 
 ## Scripts
@@ -95,6 +107,7 @@ A lista completa de rotas está em [docs/architecture.md#6-api-v1](docs/architec
 | `npm test` | Testes unitários e de integração HTTP |
 | `npm run test:firestore` | Testes dos adapters Firestore (sobe e derruba o emulador) |
 | `npm run typecheck` / `npm run lint` | Checagem de tipos e lint |
+| `npm run migrate:carts` | Migração única `users/{ownerId}/carts` → `carts` (dry-run por padrão; veja o checklist de produção) |
 
 ## Variáveis de ambiente
 
@@ -126,6 +139,13 @@ A lista completa de rotas está em [docs/architecture.md#6-api-v1](docs/architec
      Rotacione a chave periodicamente e revogue as antigas em *IAM → Service accounts → Keys*.
    - **Nunca** coloque a chave na imagem, no repositório ou em logs.
    - Sem credencial válida, o serviço **não sobe**: ele registra um log `fatal` explicando o que configurar e encerra antes de aceitar tráfego.
-4. Implante as regras e os índices com `npx firebase deploy --only firestore:rules,firestore:indexes --project <seu-projeto>`.
-5. Configure `CORS_ORIGINS` com o domínio do frontend.
-6. Valide o fornecedor (DPA, região dos dados, retenção) com Segurança da Informação e o DPO antes de usar dados reais.
+4. Implante as regras e os índices com `npx firebase deploy --only firestore:rules,firestore:indexes --project <seu-projeto>`. Espere os índices ficarem prontos (console do Firebase) antes de subir a API: sem eles, listagem e insights falham.
+5. **Se já há carrinhos gravados no caminho antigo** (`users/{ownerId}/carts`), migre-os para a coleção `carts`. A exclusão dos originais é destrutiva: faça backup (`gcloud firestore export`), registre em chamado e tenha aprovação antes da etapa 3.
+   ```bash
+   FIREBASE_PROJECT_ID=<projeto> npm run migrate:carts                                  # 1. dry-run: só conta
+   FIREBASE_PROJECT_ID=<projeto> npm run migrate:carts -- --apply                       # 2. copia (idempotente)
+   FIREBASE_PROJECT_ID=<projeto> npm run migrate:carts -- --apply --delete-legacy       # 3. após validar a API
+   ```
+   Rode a etapa 2 logo antes do deploy da nova versão: carrinhos gravados pela versão antiga depois da cópia não aparecem na nova até uma nova execução.
+6. Configure `CORS_ORIGINS` com o domínio do frontend.
+7. Valide o fornecedor (DPA, região dos dados, retenção) com Segurança da Informação e o DPO antes de usar dados reais.

@@ -4,19 +4,20 @@ import type { ShoppingCartRepository } from '../ports/shopping-cart-repository.j
 import type { UseCase } from '../ports/use-case.js';
 
 export interface ListCartsInput {
-  ownerId: string;
+  userId: string;
   status?: CartStatus | undefined;
   limit: number;
 }
 
+/** Lista os carrinhos do usuário E os compartilhados com ele, numa única consulta. */
 export class ListCartsUseCase implements UseCase<ListCartsInput, CartOutput[]> {
   constructor(private readonly carts: ShoppingCartRepository) {}
 
   async execute(input: ListCartsInput): Promise<CartOutput[]> {
-    const carts = await this.carts.findByOwner(input.ownerId, {
+    const carts = await this.carts.findByMember(input.userId, {
       status: input.status,
       limit: input.limit,
     });
-    return carts.map(toCartOutput);
+    return carts.map((cart) => toCartOutput(cart, input.userId));
   }
 }

@@ -7,7 +7,7 @@ import type { UseCase } from '../ports/use-case.js';
 import { loadCartOrFail } from './load-cart.js';
 
 export interface UpdateProductInput {
-  ownerId: string;
+  userId: string;
   cartId: string;
   productId: string;
   name?: string | undefined;
@@ -23,7 +23,7 @@ export class UpdateProductUseCase implements UseCase<UpdateProductInput, CartOut
   ) {}
 
   async execute(input: UpdateProductInput): Promise<CartOutput> {
-    const cart = await loadCartOrFail(this.carts, input.ownerId, input.cartId);
+    const cart = await loadCartOrFail(this.carts, input.userId, input.cartId);
     cart.updateProduct(
       input.productId,
       {
@@ -35,6 +35,6 @@ export class UpdateProductUseCase implements UseCase<UpdateProductInput, CartOut
       this.clock.now(),
     );
     await this.carts.save(cart);
-    return toCartOutput(cart);
+    return toCartOutput(cart, input.userId);
   }
 }

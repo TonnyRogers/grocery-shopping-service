@@ -9,7 +9,8 @@ import type { UseCase } from '../ports/use-case.js';
 import { loadCartOrFail } from './load-cart.js';
 
 export interface AddProductInput {
-  ownerId: string;
+  /** Usuário autenticado: dono ou parceiro do carrinho. */
+  userId: string;
   cartId: string;
   name: string;
   quantity: number;
@@ -25,7 +26,7 @@ export class AddProductUseCase implements UseCase<AddProductInput, CartOutput> {
   ) {}
 
   async execute(input: AddProductInput): Promise<CartOutput> {
-    const cart = await loadCartOrFail(this.carts, input.ownerId, input.cartId);
+    const cart = await loadCartOrFail(this.carts, input.userId, input.cartId);
     const product = Product.create({
       id: this.ids.next(),
       name: input.name,
@@ -34,6 +35,6 @@ export class AddProductUseCase implements UseCase<AddProductInput, CartOutput> {
     });
     cart.addProduct(product, this.clock.now());
     await this.carts.save(cart);
-    return toCartOutput(cart);
+    return toCartOutput(cart, input.userId);
   }
 }

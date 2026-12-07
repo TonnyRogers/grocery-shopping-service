@@ -9,6 +9,7 @@ import { errorHandler } from './error-handler.js';
 import { cartRoutes, type CartUseCases } from './routes/cart-routes.js';
 import { healthRoutes, type ReadinessProbe } from './routes/health-routes.js';
 import { insightsRoutes, type InsightsUseCases } from './routes/insights-routes.js';
+import { sharingRoutes, type SharingUseCases } from './routes/sharing-routes.js';
 
 export interface HttpServerOptions {
   logLevel: string;
@@ -22,7 +23,7 @@ export interface HttpServerDependencies {
   options: HttpServerOptions;
   tokenVerifier: TokenVerifier;
   readinessProbe: ReadinessProbe;
-  useCases: CartUseCases & InsightsUseCases;
+  useCases: CartUseCases & SharingUseCases & InsightsUseCases;
 }
 
 /**
@@ -70,6 +71,7 @@ export async function buildHttpServer(deps: HttpServerDependencies): Promise<Fas
     async (v1) => {
       v1.addHook('onRequest', authenticate(deps.tokenVerifier));
       await v1.register(cartRoutes(deps.useCases));
+      await v1.register(sharingRoutes(deps.useCases));
       await v1.register(insightsRoutes(deps.useCases));
     },
     { prefix: '/v1' },

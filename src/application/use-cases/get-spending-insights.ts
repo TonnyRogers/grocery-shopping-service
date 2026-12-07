@@ -4,7 +4,8 @@ import type { SpendingQuery } from '../ports/spending-query.js';
 import type { UseCase } from '../ports/use-case.js';
 
 export interface GetSpendingInsightsInput {
-  ownerId: string;
+  /** Inclui carrinhos próprios e compartilhados (gasto da casa). */
+  userId: string;
   /** Quantidade de meses (incluindo o atual) na série histórica. */
   months: number;
 }
@@ -58,7 +59,7 @@ export class GetSpendingInsightsUseCase
       buckets.set(monthKey(month), { cents: 0, cartCount: 0 });
     }
 
-    const totals = await this.spending.findCompletedCartTotals(input.ownerId, from, now);
+    const totals = await this.spending.findCompletedCartTotals(input.userId, from, now);
     for (const { completedAt, totalCents } of totals) {
       const bucket = buckets.get(monthKey(completedAt));
       if (bucket) {

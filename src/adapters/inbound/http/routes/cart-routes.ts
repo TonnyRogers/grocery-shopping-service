@@ -43,42 +43,42 @@ export function cartRoutes(useCases: CartUseCases): FastifyPluginAsync {
   return async (app) => {
     app.post('/carts', async (request, reply) => {
       const body = parse(createCartBody, request.body);
-      const cart = await useCases.createCart.execute({ ownerId: currentUser(request).id, ...body });
+      const cart = await useCases.createCart.execute({ userId: currentUser(request).id, ...body });
       return reply.status(201).header('location', `/v1/carts/${cart.id}`).send(cart);
     });
 
     app.get('/carts', async (request) => {
       const query = parse(listCartsQuery, request.query);
-      return useCases.listCarts.execute({ ownerId: currentUser(request).id, ...query });
+      return useCases.listCarts.execute({ userId: currentUser(request).id, ...query });
     });
 
     app.get('/carts/:cartId', async (request) => {
       const { cartId } = parse(cartParams, request.params);
-      return useCases.getCart.execute({ ownerId: currentUser(request).id, cartId });
+      return useCases.getCart.execute({ userId: currentUser(request).id, cartId });
     });
 
     app.patch('/carts/:cartId', async (request) => {
       const { cartId } = parse(cartParams, request.params);
       const body = parse(updateCartBody, request.body);
-      return useCases.updateCart.execute({ ownerId: currentUser(request).id, cartId, ...body });
+      return useCases.updateCart.execute({ userId: currentUser(request).id, cartId, ...body });
     });
 
     app.delete('/carts/:cartId', async (request, reply) => {
       const { cartId } = parse(cartParams, request.params);
-      await useCases.deleteCart.execute({ ownerId: currentUser(request).id, cartId });
+      await useCases.deleteCart.execute({ userId: currentUser(request).id, cartId });
       return reply.status(204).send();
     });
 
     app.post('/carts/:cartId/complete', async (request) => {
       const { cartId } = parse(cartParams, request.params);
-      return useCases.completeCart.execute({ ownerId: currentUser(request).id, cartId });
+      return useCases.completeCart.execute({ userId: currentUser(request).id, cartId });
     });
 
     app.post('/carts/:cartId/products', async (request, reply) => {
       const { cartId } = parse(cartParams, request.params);
       const body = parse(addProductBody, request.body);
       const cart = await useCases.addProduct.execute({
-        ownerId: currentUser(request).id,
+        userId: currentUser(request).id,
         cartId,
         ...body,
       });
@@ -89,7 +89,7 @@ export function cartRoutes(useCases: CartUseCases): FastifyPluginAsync {
       const params = parse(productParams, request.params);
       const body = parse(updateProductBody, request.body);
       return useCases.updateProduct.execute({
-        ownerId: currentUser(request).id,
+        userId: currentUser(request).id,
         ...params,
         ...body,
       });
@@ -97,7 +97,7 @@ export function cartRoutes(useCases: CartUseCases): FastifyPluginAsync {
 
     app.delete('/carts/:cartId/products/:productId', async (request) => {
       const params = parse(productParams, request.params);
-      return useCases.removeProduct.execute({ ownerId: currentUser(request).id, ...params });
+      return useCases.removeProduct.execute({ userId: currentUser(request).id, ...params });
     });
   };
 }
